@@ -1,11 +1,11 @@
 require('dotenv').config();
 const { Telegraf, Markup, session } = require('telegraf');
 const ffmpeg = require('fluent-ffmpeg');
-const ffmpegPath = require('ffmpeg-static');
-const YTDlpWrap = require('yt-dlp-wrap').default;
 const fs = require('fs');
 const path = require('path');
+const YTDlpWrap = require('yt-dlp-wrap').default;
 
+const ffmpegPath = fs.existsSync('/usr/bin/ffmpeg') ? '/usr/bin/ffmpeg' : require('ffmpeg-static');
 ffmpeg.setFfmpegPath(ffmpegPath);
 
 if (!process.env.BOT_TOKEN) {
@@ -65,10 +65,10 @@ function cleanupFiles(...files) {
 async function downloadYouTubeSection(url, startSec, endSec, outputPath) {
   const args = [
     url,
-    '-f', 'bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best',
+    '--js-runtimes', `node:${process.execPath}`,
+    '-f', 'best[height<=720][ext=mp4]/bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
     '--ffmpeg-location', ffmpegPath,
     '--download-sections', `*${startSec}-${endSec}`,
-    '--force-keyframes-at-cuts',
     '--merge-output-format', 'mp4',
     '-o', outputPath,
   ];
@@ -116,7 +116,7 @@ function addTextToVideo(inputVideoPath, outputVideoPath, text) {
       .videoFilters(
         `drawtext=text='${safeText}':fontcolor=white:fontsize=26:box=1:boxcolor=black@0.55:boxborderw=6:x=(w-text_w)/2:y=h-th-30`
       )
-      .outputOptions(['-c:v libx264', '-c:a aac', '-preset ultrafast'])
+      .outputOptions(['-c:v libx264', '-c:a aac', '-preset ultrafast', '-threads 1'])
       .on('end', () => resolve(outputVideoPath))
       .on('error', reject)
       .save(outputVideoPath);
@@ -288,8 +288,9 @@ async function executePipeline(ctx) {
 
 (async () => {
   await initYtDlp();
-  await bot.launch();
-  console.log('Bot YouTube Clipper aktif!');
+  bot.launch(() => {
+    console.log('Bot YouTube Clipper aktif!');
+  });
 })();
 
 process.once('SIGINT', () => bot.stop('SIGINT'));
